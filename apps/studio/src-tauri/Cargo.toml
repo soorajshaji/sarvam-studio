@@ -1,0 +1,21 @@
+[package]
+name = "sarvam-studio-app"
+description = "Sarvam Studio (unofficial): build, test and deploy teams of agents"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "sarvam-studio-app"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+sarvam-studio-tauri = { workspace = true }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"

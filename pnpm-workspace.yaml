@@ -1,0 +1,6 @@
+packages:
+  - packages/*
+  - apps/studio
+# Telemetry postinstall from a CopilotKit dependency; not needed.
+allowBuilds:
+  "@scarf/scarf": false

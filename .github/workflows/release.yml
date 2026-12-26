@@ -1,0 +1,107 @@
+name: Release
+
+# Push a tag made by scripts/release.ps1. Attaches to the GitHub Release:
+# - sarvam-studio-<target-triple>[.exe]: the server, the sidecar for apps that embed Studio
+# - sarvam-studio-linux-amd64 / -arm64: static Linux servers, for exported container images
+# - sarvam-studio-<version>.tgz: the npm package (React UI)
+# - Sarvam.Studio_<version>_x64-setup.exe: the standalone app for Windows
+# - SHA256SUMS: checksums of all of the above
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  server:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, ext: ".exe" }
+          - { os: macos-latest, target: aarch64-apple-darwin, ext: "" }
+          - { os: macos-latest, target: x86_64-apple-darwin, ext: "" }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, ext: "" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter studio-chat build
+      - run: cargo build -p sarvam-studio-server --release --target ${{ matrix.target }}
+      - shell: bash
+        run: |
+          mkdir -p out
+          cp "target/${{ matrix.target }}/release/sarvam-studio${{ matrix.ext }}" "out/sarvam-studio-${{ matrix.target }}${{ matrix.ext }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: "server-${{ matrix.target }}", path: out/* }
+
+  linux-static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl,aarch64-unknown-linux-musl
+      - uses: mlugg/setup-zig@v1
+      - run: cargo install cargo-zigbuild --locked
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter studio-chat build
+      - run: ./scripts/build-linux.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with: { name: linux-static, path: "dist-linux/sarvam-studio-linux-*" }
+
+  package-and-app:
+    needs: linux-static
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: npm package
+        run: |
+          pnpm --filter sarvam-studio build
+          New-Item -ItemType Directory -Force out | Out-Null
+          pnpm --filter sarvam-studio pack --pack-destination ../../out
+        shell: pwsh
+      - uses: actions/download-artifact@v4
+        with: { name: linux-static, path: dist-linux }
+      - name: Standalone app
+        run: |
+          ./scripts/build-sidecar.ps1
+          Push-Location apps/studio; pnpm tauri build; Pop-Location
+          Copy-Item target/release/bundle/nsis/*.exe out/
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with: { name: package-and-app, path: out/* }
+
+  publish:
+    needs: [server, linux-static, package-and-app]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts, merge-multiple: true }
+      - name: Checksums and notes
+        run: |
+          cd artifacts && sha256sum * > SHA256SUMS && cd ..
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          body_path: notes.md
+          files: artifacts/*

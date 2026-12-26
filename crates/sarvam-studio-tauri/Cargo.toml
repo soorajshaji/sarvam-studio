@@ -1,0 +1,20 @@
+[package]
+name = "sarvam-studio-tauri"
+description = "Tauri commands for Sarvam Studio, for the standalone app and apps that embed Studio. Unofficial."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+sarvam-studio-core = { workspace = true }
+sarvam-sdk = { workspace = true }
+sarvam-agent-kit = { workspace = true }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+

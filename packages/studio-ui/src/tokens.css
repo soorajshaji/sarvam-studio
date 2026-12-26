@@ -1,0 +1,95 @@
+
+/*
+ * Design tokens shared by Sarvam Studio and the apps that embed it.
+ * Warm near-neutral grounds (hue 85, chroma <= 0.01) with one Sarvam blue
+ * accent used only for primary actions, selection and focus.
+ * Spacing follows Tailwind's 4px grid; type scale 12/13/14/15/16/20/24.
+ */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: oklch(0.255 0.004 85);
+  --sidebar: oklch(0.222 0.004 85);
+  --surface: oklch(0.3 0.004 85);
+  --raised: oklch(0.335 0.005 85);
+  --modal: oklch(0.235 0.004 85);
+  --overlay: oklch(0.12 0.004 85 / 0.6);
+  --border: oklch(0.93 0.01 85 / 0.1);
+  --border-strong: oklch(0.93 0.01 85 / 0.2);
+  --text: oklch(0.965 0.006 85);
+  --muted: oklch(0.8 0.008 85);
+  --faint: oklch(0.66 0.008 85);
+  --accent: oklch(0.66 0.15 256);
+  --accent-hover: oklch(0.71 0.14 256);
+  --accent-fg: oklch(0.99 0 0);
+  --accent-soft: oklch(0.66 0.15 256 / 0.16);
+  --danger: oklch(0.7 0.16 25);
+  --danger-soft: oklch(0.7 0.16 25 / 0.14);
+  --success: oklch(0.74 0.13 155);
+  --success-soft: oklch(0.74 0.13 155 / 0.14);
+  --warning: oklch(0.82 0.12 80);
+  --warning-soft: oklch(0.82 0.12 80 / 0.14);
+  --code-bg: oklch(0.2 0.004 85);
+  --shadow: 0 1px 2px oklch(0 0 0 / 0.3), 0 8px 24px oklch(0 0 0 / 0.28);
+  --shadow-lg: 0 2px 6px oklch(0 0 0 / 0.3), 0 24px 64px oklch(0 0 0 / 0.45);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: oklch(0.985 0.004 85);
+  --sidebar: oklch(0.962 0.006 85);
+  --surface: oklch(1 0 0);
+  --raised: oklch(0.938 0.006 85);
+  --modal: oklch(0.99 0.003 85);
+  --overlay: oklch(0.2 0.01 85 / 0.32);
+  --border: oklch(0.25 0.012 85 / 0.12);
+  --border-strong: oklch(0.25 0.012 85 / 0.22);
+  --text: oklch(0.22 0.006 85);
+  --muted: oklch(0.42 0.008 85);
+  --faint: oklch(0.54 0.008 85);
+  --accent: oklch(0.52 0.17 258);
+  --accent-hover: oklch(0.47 0.17 258);
+  --accent-fg: oklch(0.99 0 0);
+  --accent-soft: oklch(0.52 0.17 258 / 0.1);
+  --danger: oklch(0.55 0.19 25);
+  --danger-soft: oklch(0.55 0.19 25 / 0.09);
+  --success: oklch(0.52 0.13 155);
+  --success-soft: oklch(0.52 0.13 155 / 0.1);
+  --warning: oklch(0.58 0.13 70);
+  --warning-soft: oklch(0.7 0.13 80 / 0.16);
+  --code-bg: oklch(0.965 0.005 85);
+  --shadow: 0 1px 2px oklch(0.2 0.01 85 / 0.08), 0 8px 24px oklch(0.2 0.01 85 / 0.08);
+  --shadow-lg: 0 2px 6px oklch(0.2 0.01 85 / 0.08), 0 24px 64px oklch(0.2 0.01 85 / 0.16);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-sidebar: var(--sidebar);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-modal: var(--modal);
+  --color-overlay: var(--overlay);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-code: var(--code-bg);
+  --shadow-pop: var(--shadow);
+  --shadow-modal: var(--shadow-lg);
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Noto Sans", "Noto Sans Devanagari", sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Georgia, "Noto Serif", "Noto Serif Devanagari", serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}

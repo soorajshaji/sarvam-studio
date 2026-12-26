@@ -1,0 +1,29 @@
+[package]
+name = "sarvam-studio-core"
+description = "Sarvam Studio (unofficial): team files, team runtime and A2UI"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+sarvam-sdk = { workspace = true }
+sarvam-agent-kit = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml_ng = "0.10"
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+tokio-util = { workspace = true }
+futures = { workspace = true }
+async-trait = { workspace = true }
+reqwest = { workspace = true }
+uuid = { version = "1", features = ["v4"] }
+tar = "0.4"
+sha2 = "0.10"
+
+[dev-dependencies]
+sarvam-mock = { workspace = true }
+tempfile = { workspace = true }
+axum = { workspace = true }

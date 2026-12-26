@@ -1,0 +1,16 @@
+target/
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+
+# Built by scripts: the chat page the server embeds, the server copied next to the app, Linux runtimes
+crates/sarvam-studio-server/web/
+apps/studio/src-tauri/binaries/
+apps/studio/src-tauri/gen/schemas/
+dist-linux/*
+!dist-linux/README.md
+release/
+
+# Written by scripts/link-local.ps1
+.cargo/config.toml

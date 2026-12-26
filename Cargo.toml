@@ -1,0 +1,33 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "apps/studio/src-tauri"]
+
+[workspace.package]
+# The Studio version. scripts/release.ps1 writes the same number into every package.json and tauri.conf.json.
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+rust-version = "1.88"
+repository = "https://github.com/soorajshaji/sarvam-studio"
+
+[workspace.dependencies]
+# The SDK, pinned to a release tag. Upgrade with: ./scripts/upgrade-sdk.ps1 0.2.0
+# Work on both repos at once with: ./scripts/link-local.ps1 (uses ../sarvam-sdk)
+sarvam-sdk = { git = "https://github.com/soorajshaji/sarvam-sdk", tag = "v0.1.0" }
+sarvam-agent-kit = { git = "https://github.com/soorajshaji/sarvam-sdk", tag = "v0.1.0" }
+sarvam-mock = { git = "https://github.com/soorajshaji/sarvam-sdk", tag = "v0.1.0" }
+
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls", "http2"] }
+futures = "0.3"
+tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
+tokio-util = "0.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+async-trait = "0.1"
+axum = "0.8"
+async-stream = "0.3"
+clap = { version = "4", features = ["derive"] }
+tempfile = "3"
+
+sarvam-studio-core = { path = "crates/sarvam-studio-core" }
+sarvam-studio-tauri = { path = "crates/sarvam-studio-tauri" }

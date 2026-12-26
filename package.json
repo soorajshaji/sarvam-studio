@@ -1,0 +1,10 @@
+{
+  "name": "sarvam-studio-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "build:chat": "pnpm --filter studio-chat build",
+    "build:package": "pnpm --filter sarvam-studio build",
+    "test": "pnpm -r test"
+  }
+}
