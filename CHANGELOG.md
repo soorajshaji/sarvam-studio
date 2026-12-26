@@ -4,7 +4,7 @@ All notable changes. Versions follow [semantic versioning](https://semver.org/);
 version may break things. Each release has an **Upgrading** section when apps that embed Studio need to
 change anything.
 
-## [0.1.0] - unreleased
+## [0.1.0] - 2026-12-26
 
 First release as its own repository.
 
