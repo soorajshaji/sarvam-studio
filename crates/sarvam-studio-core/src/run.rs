@@ -253,7 +253,7 @@ impl CallAgent {
                 _ = self.sh.cancel.cancelled() => Err("stopped".into()),
             };
         }
-        if self.cx.stack.iter().any(|t| *t == link.team) {
+        if self.cx.stack.contains(&link.team) {
             return Err(format!("linked teams form a loop: {} > {}", self.cx.stack.join(" > "), link.team));
         }
         let linked = self.sh.links.load(&link.team)?;

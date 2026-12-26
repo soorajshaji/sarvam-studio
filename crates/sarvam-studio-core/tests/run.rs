@@ -114,9 +114,11 @@ async fn depth_limit_spans_linked_teams() {
     r.limits.max_depth = 2;
     let (ev, sink) = recorder();
     r.run(vec![Message::user("call_helper call_booking hi")], CancellationToken::new(), sink).await.unwrap();
-    let ev = ev.lock().unwrap();
-    assert!(ev.iter().any(|e| matches!(e, TeamEvent::Returned { to, ok: true, .. } if to == "booking")));
-    assert!(!ev.iter().any(|e| matches!(e, TeamEvent::AgentStarted { agent, .. } if agent.starts_with("booking/back"))));
+    {
+        let ev = ev.lock().unwrap();
+        assert!(ev.iter().any(|e| matches!(e, TeamEvent::Returned { to, ok: true, .. } if to == "booking")));
+        assert!(!ev.iter().any(|e| matches!(e, TeamEvent::AgentStarted { agent, .. } if agent.starts_with("booking/back"))));
+    }
     let (_m, mut r) = linked(FRONT, &[("booking", BOOKING)]).await;
     r.limits.max_depth = 1;
     let (ev, sink) = recorder();
@@ -148,10 +150,12 @@ async fn linked_teams_with_a_url_are_called_over_http() {
     let (ev, sink) = recorder();
     r.run(vec![Message::user("call_helper call_booking hi")], CancellationToken::new(), sink).await.unwrap();
     assert!(ev.lock().unwrap().iter().any(|e| matches!(e, TeamEvent::Returned { to, ok: true, .. } if to == "booking")));
-    let seen = seen.lock().unwrap();
-    assert_eq!(seen.len(), 1);
-    assert_eq!(seen[0].0.as_deref(), Some("Bearer SECRET-123"));
-    assert!(seen[0].1["prompt"].as_str().is_some_and(|p| !p.is_empty()));
+    {
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].0.as_deref(), Some("Bearer SECRET-123"));
+        assert!(seen[0].1["prompt"].as_str().is_some_and(|p| !p.is_empty()));
+    }
 
     let err = sarvam_studio_core::run::invoke_url("http://127.0.0.1:1", None, "x").await.unwrap_err();
     assert!(err.contains("couldn't reach"), "{err}");
@@ -270,10 +274,12 @@ agents:
     let pool = r.mcp.clone();
     let (ev, sink) = recorder();
     r.run(vec![Message::user("call_maths add")], CancellationToken::new(), sink).await.unwrap();
-    let ev = ev.lock().unwrap();
-    assert!(ev.iter().any(|e| matches!(e, TeamEvent::ToolStarted { agent, name, .. } if agent == "maths" && name == "echo__add")));
-    let all = serde_json::to_string(&*ev).unwrap();
-    assert!(!all.contains("SECRET-123"), "tokens never reach the events");
+    {
+        let ev = ev.lock().unwrap();
+        assert!(ev.iter().any(|e| matches!(e, TeamEvent::ToolStarted { agent, name, .. } if agent == "maths" && name == "echo__add")));
+        let all = serde_json::to_string(&*ev).unwrap();
+        assert!(!all.contains("SECRET-123"), "tokens never reach the events");
+    }
     pool.shutdown().await;
 }
 
