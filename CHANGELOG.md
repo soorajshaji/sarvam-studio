@@ -4,6 +4,13 @@ All notable changes. Versions follow [semantic versioning](https://semver.org/);
 version may break things. Each release has an **Upgrading** section when apps that embed Studio need to
 change anything.
 
+## [0.1.1] - unreleased
+Fixes the release build. The `v0.1.0` release workflow failed, so no `v0.1.0` binaries or npm package were published.
+### Fixed
+- CI and release builds: the repository now pins pnpm with `packageManager` (and records it in `pnpm-lock.yaml`), so `pnpm/action-setup` runs.
+- The Linux static build uses `mlugg/setup-zig@v2`; `v1` could no longer download Zig.
+- Clippy warnings fixed in the previous commit now ship in a tagged release.
+
 ## [0.1.0] - 2026-12-26
 
 First release as its own repository.
