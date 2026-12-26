@@ -11,7 +11,9 @@ export default defineConfig({
     cssCodeSplit: false,
     lib: { entry: "src/index.ts", formats: ["es"], fileName: "index", cssFileName: "styles" },
     rollupOptions: {
-      external: [/^react($|\/)/, /^react-dom($|\/)/, /^@xyflow\/react($|\/)/, "lucide-react", "yaml", "qrcode"],
+      // CSS is never external: it goes into styles.css, so the JS imports no stylesheet
+      // (which plain Node, such as a test runner, could not load).
+      external: (id) => !id.endsWith(".css") && /^(react|react-dom|@xyflow\/react)($|\/)|^(lucide-react|yaml|qrcode)$/.test(id),
     },
   },
   plugins: [
