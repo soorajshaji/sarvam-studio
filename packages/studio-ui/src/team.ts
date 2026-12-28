@@ -262,6 +262,35 @@ export function newAgentId(t: Team, kind: Kind): string {
   return id;
 }
 
+/** Size of a card on the canvas, with a little space around it. */
+const CARD_W = 264;
+const CARD_H = 112;
+/**
+ * Where to put a new card so it does not land on top of another one.
+ * Tries the wanted spot first, then fills a row of three, then the next row down.
+ */
+export function freeSpot(t: Team, x: number, y: number): [number, number] {
+  // Same default positions as the canvas uses for cards that have no saved position.
+  const where = (a: Agent, i: number): [number, number] => [
+    a.at?.[0] ?? (i % 4) * 280,
+    a.at?.[1] ?? Math.floor(i / 4) * 180 + (a.kind === "orchestrator" ? 0 : 160),
+  ];
+  const taken = (px: number, py: number) =>
+    t.agents.some((a, i) => {
+      const [ax, ay] = where(a, i);
+      return Math.abs(ax - px) < CARD_W && Math.abs(ay - py) < CARD_H;
+    });
+  for (let k = 0; k < 60; k++) {
+    const px = Math.round((x + (k % 3) * CARD_W) / 8) * 8;
+    const py = Math.round((y + Math.floor(k / 3) * CARD_H) / 8) * 8;
+    if (!taken(px, py)) return [px, py];
+  }
+  return [Math.round(x / 8) * 8, Math.round(y / 8) * 8];
+}
+/** True when removing this agent would lose something the user wrote or connected. */
+export function hasContent(a: Agent): boolean {
+  return a.prompt.trim() !== "" || a.calls.length > 0 || a.mcp.length > 0 || a.skills.length > 0;
+}
 export function removeAgent(t: Team, id: string): Team {
   return { ...t, agents: t.agents.filter((a) => a.id !== id).map((a) => ({ ...a, calls: a.calls.filter((c) => c.to !== id) })) };
 }

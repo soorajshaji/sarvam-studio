@@ -1,4 +1,4 @@
-import { cannotConnect, parseTeam, teamToYaml, updateAgent, validMcpUrl, type Team } from "./team";
+import { cannotConnect, freeSpot, hasContent, parseTeam, teamToYaml, updateAgent, validMcpUrl, type Agent, type Team } from "./team";
 
 const YAML = `version: 1
 name: Support desk
@@ -108,4 +108,43 @@ test("MCP headers must be keychain refs on a URL server", () => {
   expect(msgs(base.replace("    url: https://s.example/mcp\n", ""))).toMatch(/headers but no url/);
   expect(msgs(base.replace("X-Api-Key", "Host"))).toMatch(/can't set the header 'Host'/);
   expect(teamToYaml(team(base))).toContain("X-Api-Key: keychain:k");
+});
+
+const card = (id: string, at?: [number, number], extra: Partial<Agent> = {}): Agent => ({ id, kind: "agent", model: "m", prompt: "", calls: [], mcp: [], skills: [], at, ...extra });
+const withCards = (...agents: Agent[]): Team => ({ version: 1, name: "T", agents });
+test("freeSpot uses the wanted spot when nothing is there", () => {
+  expect(freeSpot(withCards(card("a", [1000, 1000])), 200, 200)).toEqual([200, 200]);
+});
+test("freeSpot moves a new card off one that is already there, so cards never stack", () => {
+  const t = withCards(card("a", [200, 200]));
+  const spot = freeSpot(t, 200, 200);
+  expect(spot).not.toEqual([200, 200]);
+  // Adding card after card never returns the same spot twice.
+  const seen = new Set<string>();
+  let team = withCards(card("a", [200, 200]));
+  for (let i = 0; i < 12; i++) {
+    const s = freeSpot(team, 200, 200);
+    expect(seen.has(String(s))).toBe(false);
+    seen.add(String(s));
+    team = { ...team, agents: [...team.agents, card(`n${i}`, s)] };
+  }
+});
+test("freeSpot also avoids cards that have no saved position (the canvas gives them a default one)", () => {
+  const t = withCards(card("lead", undefined, { kind: "orchestrator" }), card("b"));
+  // lead sits at (0, 0) and b at (280, 160) by default.
+  expect(freeSpot(t, 0, 0)).not.toEqual([0, 0]);
+  expect(freeSpot(t, 280, 160)).not.toEqual([280, 160]);
+});
+test("freeSpot snaps to the 8 px grid", () => {
+  const [x, y] = freeSpot(withCards(), 203, 197);
+  expect(x % 8).toBe(0);
+  expect(y % 8).toBe(0);
+});
+test("hasContent is true for a card with instructions, connections, tools or skills, false for an empty one", () => {
+  expect(hasContent(card("a"))).toBe(false);
+  expect(hasContent(card("a", undefined, { prompt: "   " }))).toBe(false);
+  expect(hasContent(card("a", undefined, { prompt: "Bill." }))).toBe(true);
+  expect(hasContent(card("a", undefined, { calls: [{ to: "b", when: "" }] }))).toBe(true);
+  expect(hasContent(card("a", undefined, { mcp: [{ server: "s" }] as Agent["mcp"] }))).toBe(true);
+  expect(hasContent(card("a", undefined, { skills: ["x"] }))).toBe(true);
 });
