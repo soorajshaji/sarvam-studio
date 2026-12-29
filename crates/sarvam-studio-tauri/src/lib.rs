@@ -89,6 +89,7 @@ pub fn studio_create(host: State<'_, StudioHost>, name: String) -> R<String> {
         version: sarvam_studio_core::team::VERSION,
         name: name.to_string(),
         description: None,
+        chat: None,
         agents: vec![Agent {
             id: "lead".into(),
             kind: Kind::Orchestrator,

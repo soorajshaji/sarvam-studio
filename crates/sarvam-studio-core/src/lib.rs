@@ -7,6 +7,7 @@ pub mod image;
 pub mod mcp;
 pub mod run;
 pub mod skillfile;
+pub mod speech;
 pub mod store;
 pub mod team;
 
@@ -16,4 +17,4 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub use events::{Sink, TeamEvent};
 pub use run::{LinkResolver, Linked, Limits, NoLinks, Runner};
-pub use team::{Agent, Kind, McpRef, Problem, Team, TeamLink, Thread};
+pub use team::{Agent, Chat, Kind, McpRef, Problem, Team, TeamLink, Thread, Voice};

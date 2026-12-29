@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::{Request, State};
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
@@ -27,7 +27,7 @@ use sarvam_studio_core::{Limits, Runner, Team};
 use tokio::sync::{mpsc, Semaphore};
 use tokio_util::sync::CancellationToken;
 
-use crate::agui;
+use crate::{agui, voice};
 
 const MAX_BODY: usize = 1024 * 1024;
 const MAX_RUNS: usize = 8;
@@ -52,6 +52,7 @@ pub struct Headless {
     auth: Option<String>,
     pool: Arc<McpPool>,
     runs: Semaphore,
+    speech: Semaphore,
 }
 
 type St = Arc<Headless>;
@@ -64,7 +65,7 @@ impl Headless {
             .map(|c| c.mcp_servers)
             .unwrap_or_default();
         let id: String = team.name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
-        Arc::new(Headless { team, id, home, api_key, base_url, auth, pool: Arc::new(McpPool::new(known, Arc::new(EnvTokens))), runs: Semaphore::new(MAX_RUNS) })
+        Arc::new(Headless { team, id, home, api_key, base_url, auth, pool: Arc::new(McpPool::new(known, Arc::new(EnvTokens))), runs: Semaphore::new(MAX_RUNS), speech: Semaphore::new(voice::MAX_SPEECH) })
     }
 
     fn client(&self) -> Result<SarvamClient, String> {
@@ -88,6 +89,8 @@ pub fn router(st: St) -> Router {
         .route("/health", get(ping))
         .route("/invocations", post(invoke))
         .route("/agui", post(agui_run))
+        .route("/tts", post(tts))
+        .route("/stt", post(stt))
         .layer(axum::extract::DefaultBodyLimit::max(MAX_BODY))
         .layer(middleware::from_fn_with_state(st.clone(), guard))
         .with_state(st)
@@ -133,15 +136,25 @@ async fn invoke(State(st): State<St>, body: Bytes) -> Response {
     }
 }
 
-async fn agui_run(State(st): State<St>, body: Bytes) -> Response {
+/// `POST /tts`: `{"text", "language"}` -> `{"audio": [base64 WAV, ...]}`.
+async fn tts(State(st): State<St>, body: Bytes) -> Response {
+    voice::tts(&st.team, st.client(), &st.speech, &body).await
+}
+/// `POST /stt`: a recording of up to 30 seconds -> `{"text", "language"}`.
+async fn stt(State(st): State<St>, headers: HeaderMap, body: Bytes) -> Response {
+    let content_type = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok());
+    voice::stt(&st.team, st.client(), &st.speech, content_type, body.to_vec()).await
+}
+async fn agui_run(State(st): State<St>, headers: HeaderMap, body: Bytes) -> Response {
     let input: agui::RunInput = match serde_json::from_slice(&body) {
         Ok(i) => i,
         Err(e) => return bad(format!("invalid run input: {e}")),
     };
-    Sse::new(stream(st, input)).keep_alive(KeepAlive::default()).into_response()
+    let language = headers.get(agui::LANGUAGE_HEADER).and_then(|v| v.to_str().ok()).map(str::to_string);
+    Sse::new(stream(st, input, language)).keep_alive(KeepAlive::default()).into_response()
 }
 
-fn stream(st: St, input: agui::RunInput) -> impl Stream<Item = Result<Event, Infallible>> {
+fn stream(st: St, input: agui::RunInput, language: Option<String>) -> impl Stream<Item = Result<Event, Infallible>> {
     async_stream::stream! {
         let root = st.team.orchestrator().map(|a| a.id.clone()).unwrap_or_default();
         let mut map = agui::Mapper::new(&input, &root);
@@ -168,7 +181,7 @@ fn stream(st: St, input: agui::RunInput) -> impl Stream<Item = Result<Event, Inf
         let cancel = CancellationToken::new();
         let _stop = cancel.clone().drop_guard();
         let sink: sarvam_studio_core::Sink = Arc::new(move |e| { let _ = tx.send(e); });
-        let mut task = tokio::spawn(runner.run(agui::history(&input), cancel, sink));
+        let mut task = tokio::spawn(runner.run(agui::with_language(agui::history(&input), language.as_deref()), cancel, sink));
         let result = loop {
             tokio::select! {
                 Some(e) = rx.recv() => {

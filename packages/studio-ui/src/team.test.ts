@@ -109,3 +109,38 @@ test("MCP headers must be keychain refs on a URL server", () => {
   expect(msgs(base.replace("X-Api-Key", "Host"))).toMatch(/can't set the header 'Host'/);
   expect(teamToYaml(team(base))).toContain("X-Api-Key: keychain:k");
 });
+
+const CHAT_YAML = `version: 1
+name: Support desk
+chat:
+  languages:
+  - en-IN
+  - hi-IN
+  voice:
+    input: true
+    output: true
+    speaker: anushka
+agents:
+- id: lead
+  kind: orchestrator
+  model: sarvam-105b
+  prompt: Reply briefly.
+`;
+test("chat settings load and write back exactly as the Rust side does", () => {
+  const { team, problems } = parseTeam(CHAT_YAML);
+  expect(problems).toEqual([]);
+  expect(team?.chat).toEqual({ languages: ["en-IN", "hi-IN"], voice: { input: true, output: true, speaker: "anushka" } });
+  expect(teamToYaml(team as Team)).toBe(CHAT_YAML);
+});
+test("a team without chat settings writes none", () => {
+  const { team } = parseTeam(YAML);
+  expect(team?.chat).toBeUndefined();
+  expect(teamToYaml(team as Team)).not.toContain("chat");
+});
+test("bad chat settings say why", () => {
+  const msgs = (y: string) => parseTeam(y).problems.map((p) => p.message);
+  expect(msgs(CHAT_YAML.replace("- hi-IN", "- fr-FR")).join()).toContain("'fr-FR' isn't supported");
+  expect(msgs(CHAT_YAML.replace("- hi-IN", "- en-IN")).join()).toContain("listed twice");
+  expect(msgs(CHAT_YAML.replace("anushka", "Anu Shka")).join()).toContain("speaker");
+  expect(msgs(CHAT_YAML.replace("output: true", "output: false")).join()).toContain("voice output is off");
+});
