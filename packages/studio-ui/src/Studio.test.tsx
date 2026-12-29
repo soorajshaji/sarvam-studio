@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { StudioApi } from "./api";
 import { Studio } from "./Studio";
+import { parseTeam } from "./team";
 
 class RO {
   observe() {}
@@ -229,5 +230,42 @@ test("saved skills can be edited and deleted", async () => {
   await saves(saved, "prompt: Bill.");
   expect(saved.at(-1)).not.toContain("refund-policy");
   await waitFor(() => expect(screen.queryByRole("button", { name: "Edit skill refund-policy" })).toBeNull());
+  confirm.mockRestore();
+});
+
+test("cards added one after another do not land on top of each other", async () => {
+  const { api, saved } = fakeApi();
+  render(<Studio api={api} />);
+  await screen.findByLabelText("Orchestrator lead");
+  const add = within(screen.getByRole("toolbar", { name: "Add to the team" }));
+  for (let i = 0; i < 3; i++) fireEvent.click(add.getByRole("button", { name: /^Agent/ }));
+  await waitFor(() => expect(parseTeam(saved.at(-1) ?? "").team?.agents.length).toBe(5), { timeout: 2000 });
+  const spots = (parseTeam(saved.at(-1)!).team?.agents ?? []).filter((a) => a.id.startsWith("agent-")).map((a) => a.at!.join(","));
+  expect(spots).toHaveLength(3);
+  expect(new Set(spots).size).toBe(3);
+});
+test("deleting a card that holds instructions asks first, and Backspace alone does not delete it", async () => {
+  const { api, saved } = fakeApi();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  render(<Studio api={api} />);
+  const card = await screen.findByLabelText("Agent billing");
+  fireEvent.click(card.querySelector(".studio-node")!);
+  // Backspace used to delete the selected card at once.
+  fireEvent.keyDown(document.body, { key: "Backspace", code: "Backspace" });
+  await new Promise((r) => setTimeout(r, 150));
+  expect(confirm).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Agent billing")).toBeInTheDocument();
+  // Delete asks. Saying no keeps the card.
+  fireEvent.keyDown(document.body, { key: "Delete", code: "Delete" });
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+  expect(confirm.mock.calls[0][0]).toMatch(/Delete "billing".*cannot be undone/);
+  expect(screen.getByLabelText("Agent billing")).toBeInTheDocument();
+  expect(saved.length).toBe(0); // nothing was saved: the card is untouched
+  // Saying yes deletes it.
+  confirm.mockReturnValue(true);
+  fireEvent.keyDown(document.body, { key: "Delete", code: "Delete" });
+  await waitFor(() => expect(screen.queryByLabelText("Agent billing")).toBeNull());
+  await saves(saved, "id: lead");
+  expect(saved.at(-1)).not.toContain("id: billing");
   confirm.mockRestore();
 });

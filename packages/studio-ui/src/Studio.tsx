@@ -19,7 +19,7 @@ import { Inspector } from "./Inspector";
 import { NewTeamForm } from "./NewTeam";
 import { SettingsPanel } from "./Settings";
 import { useTheme } from "./theme";
-import { cannotConnect, KIND_LABEL, newAgentId, parseTeam, removeAgent, teamToYaml, updateAgent, type Agent, type Kind, type Problem, type Team } from "./team";
+import { cannotConnect, freeSpot, hasContent, KIND_LABEL, newAgentId, parseTeam, removeAgent, teamToYaml, updateAgent, type Agent, type Kind, type Problem, type Team } from "./team";
 import "./studio.css";
 
 const nodeTypes = { agent: AgentNodeView };
@@ -174,7 +174,12 @@ function StudioInner({ api, settings = false }: Props) {
         setSelected(c.id);
         setPanel(null);
       }
-      if (c.type === "remove") next = removeAgent(next, c.id);
+      if (c.type === "remove") {
+        // A deleted card is saved at once and cannot be undone, so ask first when it holds anything.
+        const a = next.agents.find((x) => x.id === c.id);
+        if (a && hasContent(a) && !window.confirm(`Delete "${a.name || a.id}"? Its instructions and connections are lost, and this cannot be undone.`)) continue;
+        next = removeAgent(next, c.id);
+      }
     }
     if (next !== team) edit(next);
   };
@@ -209,7 +214,8 @@ function StudioInner({ api, settings = false }: Props) {
     const id = newAgentId(team, kind);
     const r = wrap.current?.getBoundingClientRect();
     const pos = at ?? flow.screenToFlowPosition({ x: (r?.left ?? 0) + (r?.width ?? 800) / 2 - 116, y: (r?.top ?? 0) + (r?.height ?? 600) / 2 - 30 });
-    const xy: [number, number] = [Math.round(pos.x), Math.round(pos.y)];
+    // Dropped by hand: where the user put it. Added by click: the nearest free spot, so cards never stack.
+    const xy: [number, number] = at ? [Math.round(pos.x), Math.round(pos.y)] : freeSpot(team, pos.x, pos.y);
     const added: Agent =
       kind === "team"
         ? { id, kind, model: "", prompt: "", calls: [], mcp: [], skills: [], link: { team: "" }, at: xy }
@@ -434,7 +440,7 @@ function StudioInner({ api, settings = false }: Props) {
           snapToGrid
           snapGrid={[8, 8]}
           proOptions={{ hideAttribution: true }}
-          deleteKeyCode={["Delete", "Backspace"]}
+          deleteKeyCode={["Delete"]}
         >
           <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="var(--dot)" />
           <Controls showInteractive={false} position="bottom-left" />
