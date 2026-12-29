@@ -29,12 +29,45 @@ It comes two ways:
 - **Skills:** create, edit and delete saved skills (`~/.sarvam/skills/<name>/SKILL.md`) and attach them to agents.
 - **UI in chat:** agents can show cards, lists, forms and buttons (A2UI v0.9). The server checks every
   component against the catalog and sends mistakes back to the model to fix.
+- **Languages and voice:** the chat page can offer a language picker and read replies aloud with Sarvam text
+  to speech (see below).
 - **Deploy:** a local chat page at `http://127.0.0.1:<port>/a/<team>/<key>/`, plus `POST .../invocations`
   for other teams and programs.
 - **Export:** a folder with the team, the `sarvam-studio` server, run scripts and container images
   (linux/amd64 and linux/arm64) built without Docker. Settings and secrets go in `.env`.
 
 Everything is stored in `~/.sarvam/` (override with `SARVAM_HOME`), shared with any other app on the same SDK.
+
+### Languages and voice
+Add a `chat:` block to the team file. Everything in it is optional and off by default.
+```yaml
+chat:
+  languages: [en-IN, hi-IN, ta-IN]   # shows a picker; the model is told to reply in the chosen language
+  voice:
+    input: true                       # a microphone button: what you say is typed into the box
+    output: true                      # a read-aloud button on each reply
+    speaker: anushka                  # optional voice name; lowercase
+```
+Languages are the ones Sarvam's text to speech speaks: `en-IN`, `hi-IN`, `bn-IN`, `gu-IN`, `kn-IN`, `ml-IN`,
+`mr-IN`, `od-IN`, `pa-IN`, `ta-IN`, `te-IN`. A reply is spoken in the language chosen in the picker (English
+when the team offers none).
+
+- **Cost and privacy:** the text of a reply (for `output`) and the recording (for `input`) are sent to Sarvam and
+  billed to the API key the team runs with. Recordings aren't stored or logged. A reply of more than 6,000
+  characters isn't spoken, and at most 4 replies are spoken or recordings processed at once.
+- **The visitor can't choose the voice.** The speaker comes from the team file; the page only sends text and a
+  language.
+- **Voice input:** the microphone asks the browser for permission first, records up to 30 seconds (the most Sarvam
+  takes), and sends the recording to `POST .../stt`. The language is detected, so someone can speak a language
+  other than the one in the picker; the picker switches if the team offers it. The words go into the message box
+  to be checked before sending. The browser needs a secure page, which the local link (`127.0.0.1`) is.
+- **Exported teams** answer `POST /tts` with `{"text": "...", "language": "hi-IN"}` and `POST /stt` with the
+  recording as the body (`Content-Type` of `audio/webm`, `audio/ogg`, `audio/wav`, `audio/mpeg`, `audio/mp4`,
+  `audio/aac` or `audio/flac`, up to 1 MB). Both need the same bearer token as `/invocations` when
+  `STUDIO_AUTH_TOKEN` is set.
+- Not built yet: translating through English. The settings are edited in the team file; the Studio app has no
+  form for them yet.
+
 
 ## Layout
 

@@ -3577,8 +3577,7 @@ dependencies = [
 
 [[package]]
 name = "sarvam-agent-kit"
-version = "0.1.0"
-source = "git+https://github.com/soorajshaji/sarvam-sdk?tag=v0.1.0#927702c3bc01074e0043117ec8075b1730bfe7a5"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -3595,8 +3594,7 @@ dependencies = [
 
 [[package]]
 name = "sarvam-mock"
-version = "0.1.0"
-source = "git+https://github.com/soorajshaji/sarvam-sdk?tag=v0.1.0#927702c3bc01074e0043117ec8075b1730bfe7a5"
+version = "0.1.1"
 dependencies = [
  "async-stream",
  "axum",
@@ -3608,8 +3606,7 @@ dependencies = [
 
 [[package]]
 name = "sarvam-sdk"
-version = "0.1.0"
-source = "git+https://github.com/soorajshaji/sarvam-sdk?tag=v0.1.0#927702c3bc01074e0043117ec8075b1730bfe7a5"
+version = "0.1.1"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -4599,7 +4596,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",

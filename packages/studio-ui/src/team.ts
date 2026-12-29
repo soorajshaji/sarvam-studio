@@ -43,12 +43,43 @@ export interface Agent {
   at?: [number, number];
 }
 
+/** Spoken replies on the deployed chat page. */
+export interface Voice {
+  /** A microphone button; what is said is written into the message box. */
+  input?: boolean;
+  output?: boolean;
+  /** A voice name, lowercase such as `anushka`. */
+  speaker?: string;
+}
+/** How the deployed chat page behaves. Everything is off unless set. */
+export interface Chat {
+  /** Language codes offered in the page's picker, such as `hi-IN`. */
+  languages?: string[];
+  voice?: Voice;
+}
 export interface Team {
   version: number;
   name: string;
   description?: string;
+  chat?: Chat;
   agents: Agent[];
 }
+/** Languages Sarvam's text to speech speaks (same list as `sarvam-studio-core`'s `speech::LANGUAGES`). */
+export const CHAT_LANGUAGES: { code: string; name: string }[] = [
+  { code: "en-IN", name: "English" },
+  { code: "hi-IN", name: "Hindi" },
+  { code: "bn-IN", name: "Bengali" },
+  { code: "gu-IN", name: "Gujarati" },
+  { code: "kn-IN", name: "Kannada" },
+  { code: "ml-IN", name: "Malayalam" },
+  { code: "mr-IN", name: "Marathi" },
+  { code: "od-IN", name: "Odia" },
+  { code: "pa-IN", name: "Punjabi" },
+  { code: "ta-IN", name: "Tamil" },
+  { code: "te-IN", name: "Telugu" },
+];
+/** A speaker name as the API writes it: lowercase letters, digits and `_`, up to 40. */
+export const validSpeaker = (s: string) => /^[a-z0-9_]{1,40}$/.test(s);
 
 export interface Problem {
   message: string;
@@ -99,6 +130,22 @@ function toAgent(v: Record<string, unknown>): Agent {
   };
 }
 
+function toChat(v: unknown): Chat | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const c = v as Record<string, unknown>;
+  const out: Chat = {};
+  const languages = list<unknown>(c.languages).filter((l): l is string => typeof l === "string");
+  if (languages.length) out.languages = languages;
+  if (c.voice && typeof c.voice === "object") {
+    const x = c.voice as Record<string, unknown>;
+    const voice: Voice = {};
+    if (x.input === true) voice.input = true;
+    if (x.output === true) voice.output = true;
+    if (typeof x.speaker === "string") voice.speaker = x.speaker;
+    if (Object.keys(voice).length) out.voice = voice;
+  }
+  return out;
+}
 /** Parse `team.yml`. Syntax errors carry their line. */
 export function parseTeam(text: string): { team: Team | null; problems: Problem[] } {
   const lc = new LineCounter();
@@ -117,6 +164,7 @@ export function parseTeam(text: string): { team: Team | null; problems: Problem[
     version: Number(v.version) || 0,
     name: str(v.name),
     description: typeof v.description === "string" ? v.description : undefined,
+    chat: toChat(v.chat),
     agents: list<Record<string, unknown>>(v.agents).filter((a) => a && typeof a === "object").map(toAgent),
   };
   return { team, problems: validate(team).map((p) => locate(p, text)) };
@@ -130,6 +178,17 @@ function cleanMcp(m: McpRef): McpRef {
   return rest;
 }
 
+/** Only what is set, as the Rust side writes it. */
+function chatToYaml(c: Chat): Record<string, unknown> {
+  const o: Record<string, unknown> = {};
+  if (c.languages?.length) o.languages = c.languages;
+  const voice: Record<string, unknown> = {};
+  if (c.voice?.input) voice.input = true;
+  if (c.voice?.output) voice.output = true;
+  if (c.voice?.speaker !== undefined) voice.speaker = c.voice.speaker;
+  if (Object.keys(voice).length) o.voice = voice;
+  return o;
+}
 /** YAML in the same shape and key order the Rust side writes. */
 export function teamToYaml(t: Team): string {
   const agents = t.agents.map((a) => {
@@ -146,6 +205,7 @@ export function teamToYaml(t: Team): string {
   });
   const root: Record<string, unknown> = { version: t.version, name: t.name };
   if (t.description) root.description = t.description;
+  if (t.chat) root.chat = chatToYaml(t.chat);
   root.agents = agents;
   return stringify(root, { indentSeq: false, lineWidth: 0 });
 }
@@ -168,6 +228,19 @@ export function validate(t: Team): Problem[] {
   const out: Problem[] = [];
   if (t.version !== 1) out.push(problem("version must be 1"));
   if (!t.name.trim()) out.push(problem("name is empty"));
+  if (t.chat) {
+    const seen = new Set<string>();
+    for (const l of t.chat.languages ?? []) {
+      if (!CHAT_LANGUAGES.some((x) => x.code === l)) out.push(problem(`chat: language '${l}' isn't supported; use a code such as hi-IN or ta-IN`));
+      else if (seen.has(l)) out.push(problem(`chat: language '${l}' is listed twice`));
+      seen.add(l);
+    }
+    const s = t.chat.voice?.speaker;
+    if (s !== undefined) {
+      if (!validSpeaker(s)) out.push(problem(`chat: speaker '${s}' must be 1-40 of a-z, 0-9 or _`));
+      if (!t.chat.voice?.output) out.push(problem("chat: a speaker is set but voice output is off"));
+    }
+  }
   const ids = new Set<string>();
   for (const a of t.agents) {
     if (!ID.test(a.id)) out.push(problem(`agent id '${a.id}' must be 1-40 of a-z, 0-9, _ or -`));

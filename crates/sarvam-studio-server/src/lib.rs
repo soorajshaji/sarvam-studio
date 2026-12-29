@@ -3,6 +3,7 @@
 
 pub mod agui;
 pub mod headless;
+pub mod voice;
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -32,7 +33,7 @@ use tokio_util::sync::CancellationToken;
 const MAX_BODY: usize = 1024 * 1024;
 const MAX_RUNS: usize = 8;
 const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; \
-                   font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'";
+                   font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'";
 
 #[derive(rust_embed::Embed)]
 #[folder = "web/"]
@@ -51,13 +52,15 @@ pub struct AppState {
     cfg: Config,
     store: Store,
     runs: Semaphore,
+    /// Replies being spoken at once (see voice::MAX_SPEECH).
+    speech: Semaphore,
     /// MCP servers per deployed team, restarted when its file changes.
     pools: Mutex<HashMap<String, (String, Arc<McpPool>)>>,
 }
 
 pub fn app(cfg: Config) -> Router {
     let store = Store::new(&cfg.home);
-    let state = Arc::new(AppState { cfg, store, runs: Semaphore::new(MAX_RUNS), pools: Mutex::new(HashMap::new()) });
+    let state = Arc::new(AppState { cfg, store, runs: Semaphore::new(MAX_RUNS), speech: Semaphore::new(voice::MAX_SPEECH), pools: Mutex::new(HashMap::new()) });
     Router::new()
         .route("/health", get(|| async { Json(json!({"ok": true, "pid": std::process::id(), "version": sarvam_studio_core::VERSION})) }))
         .route("/a/{team}/{key}", get(|Path((t, k)): Path<(String, String)>| async move { Redirect::permanent(&format!("/a/{t}/{k}/")) }))
@@ -66,6 +69,8 @@ pub fn app(cfg: Config) -> Router {
         .route("/a/{team}/{key}/assets/{*file}", get(asset))
         .route("/a/{team}/{key}/agui", post(run))
         .route("/a/{team}/{key}/invocations", post(invocations))
+        .route("/a/{team}/{key}/tts", post(tts))
+        .route("/a/{team}/{key}/stt", post(stt))
         .layer(axum::extract::DefaultBodyLimit::max(MAX_BODY))
         .layer(middleware::from_fn_with_state(state.clone(), guard))
         .with_state(state)
@@ -131,7 +136,7 @@ async fn asset(State(st): State<Arc<AppState>>, Path((id, key, f)): Path<(String
 
 async fn info(State(st): State<Arc<AppState>>, Path((id, key)): Path<(String, String)>) -> Response {
     match team(&st, &id, &key) {
-        Some(t) => Json(json!({"name": t.name, "description": t.description})).into_response(),
+        Some(t) => Json(json!({"name": t.name, "description": t.description, "chat": voice::public_settings(&t)})).into_response(),
         None => deny(),
     }
 }
@@ -214,6 +219,25 @@ async fn invocations(State(st): State<Arc<AppState>>, Path((id, key)): Path<(Str
     }
 }
 
+/// `POST /a/<team>/<key>/tts`: `{"text", "language"}` -> `{"audio": [base64 WAV, ...]}`.
+async fn tts(State(st): State<Arc<AppState>>, Path((id, key)): Path<(String, String)>, headers: HeaderMap, body: Body) -> Response {
+    let Some(team) = team(&st, &id, &key) else { return deny() };
+    let is_json = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|v| v.starts_with("application/json"));
+    if !is_json {
+        return (StatusCode::UNSUPPORTED_MEDIA_TYPE, "send application/json").into_response();
+    }
+    let Ok(bytes) = axum::body::to_bytes(body, MAX_BODY).await else { return (StatusCode::PAYLOAD_TOO_LARGE, "too large").into_response() };
+    voice::tts(&team, st.client(), &st.speech, &bytes).await
+}
+/// `POST /a/<team>/<key>/stt`: a recording of up to 30 seconds -> `{"text", "language"}`.
+async fn stt(State(st): State<Arc<AppState>>, Path((id, key)): Path<(String, String)>, headers: HeaderMap, body: Body) -> Response {
+    let Some(team) = team(&st, &id, &key) else { return deny() };
+    let content_type = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok());
+    let Ok(bytes) = axum::body::to_bytes(body, voice::MAX_AUDIO_BYTES).await else {
+        return (StatusCode::PAYLOAD_TOO_LARGE, Json(json!({"error": "the recording is too large; keep it under 30 seconds"}))).into_response();
+    };
+    voice::stt(&team, st.client(), &st.speech, content_type, bytes.to_vec()).await
+}
 async fn run(State(st): State<Arc<AppState>>, Path((id, key)): Path<(String, String)>, headers: HeaderMap, body: Body) -> Response {
     let Some(team) = team(&st, &id, &key) else { return deny() };
     let is_json = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|v| v.starts_with("application/json"));
@@ -225,10 +249,11 @@ async fn run(State(st): State<Arc<AppState>>, Path((id, key)): Path<(String, Str
         Ok(i) => i,
         Err(e) => return (StatusCode::BAD_REQUEST, format!("invalid run input: {e}")).into_response(),
     };
-    Sse::new(stream(st, id, team, input)).keep_alive(KeepAlive::default()).into_response()
+    let language = headers.get(agui::LANGUAGE_HEADER).and_then(|v| v.to_str().ok()).map(str::to_string);
+    Sse::new(stream(st, id, team, input, language)).keep_alive(KeepAlive::default()).into_response()
 }
 
-fn stream(st: Arc<AppState>, id: String, team: Team, input: agui::RunInput) -> impl Stream<Item = Result<Event, Infallible>> {
+fn stream(st: Arc<AppState>, id: String, team: Team, input: agui::RunInput, language: Option<String>) -> impl Stream<Item = Result<Event, Infallible>> {
     async_stream::stream! {
         let root = team.orchestrator().map(|a| a.id.clone()).unwrap_or_default();
         let mut map = agui::Mapper::new(&input, &root);
@@ -257,7 +282,7 @@ fn stream(st: Arc<AppState>, id: String, team: Team, input: agui::RunInput) -> i
         // Closing the page drops this stream, which stops the run.
         let _stop = cancel.clone().drop_guard();
         let sink: sarvam_studio_core::Sink = Arc::new(move |e| { let _ = tx.send(e); });
-        let history = agui::history(&input);
+        let history = agui::with_language(agui::history(&input), language.as_deref());
         let mut task = tokio::spawn(runner.run(history, cancel, sink));
         let result = loop {
             tokio::select! {

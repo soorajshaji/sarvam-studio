@@ -17,8 +17,60 @@ pub struct Team {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// How the deployed chat page behaves. Absent means the plain chat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat: Option<Chat>,
     #[serde(default)]
     pub agents: Vec<Agent>,
+}
+/// Settings for the deployed chat page. Everything is off unless set.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Chat {
+    /// Language codes offered in the page's picker, such as `hi-IN`. Empty: no picker.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub languages: Vec<String>,
+    #[serde(default, skip_serializing_if = "Voice::is_default")]
+    pub voice: Voice,
+}
+/// Spoken replies.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Voice {
+    /// Show a microphone button; what is said is written into the message box.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub input: bool,
+    /// Show a speak button on replies.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub output: bool,
+    /// A voice name, lowercase such as `anushka`; empty uses the model's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<String>,
+}
+impl Voice {
+    fn is_default(&self) -> bool {
+        *self == Voice::default()
+    }
+}
+impl Chat {
+    fn validate(&self, out: &mut Vec<Problem>) {
+        let mut seen = HashSet::new();
+        for l in &self.languages {
+            if !crate::speech::supported(l) {
+                out.push(problem(format!("chat: language '{l}' isn't supported; use a code such as hi-IN or ta-IN")));
+            } else if !seen.insert(l.as_str()) {
+                out.push(problem(format!("chat: language '{l}' is listed twice")));
+            }
+        }
+        if let Some(s) = &self.voice.speaker {
+            if !crate::speech::valid_speaker(s) {
+                out.push(problem(format!("chat: speaker '{s}' must be 1-40 of a-z, 0-9 or _")));
+            }
+            if !self.voice.output {
+                out.push(problem("chat: a speaker is set but voice output is off"));
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -235,6 +287,9 @@ impl Team {
         if self.name.trim().is_empty() {
             out.push(problem("name is empty"));
         }
+        if let Some(c) = &self.chat {
+            c.validate(&mut out);
+        }
         if self.agents.len() > MAX_AGENTS {
             out.push(problem(format!("a team has at most {MAX_AGENTS} agents")));
         }
@@ -417,6 +472,56 @@ agents:
         assert_eq!(t.to_yaml(), SAMPLE);
     }
 
+    const CHAT: &str = "version: 1
+name: Support desk
+chat:
+  languages:
+  - en-IN
+  - hi-IN
+  voice:
+    input: true
+    output: true
+    speaker: anushka
+agents:
+- id: lead
+  kind: orchestrator
+  model: sarvam-105b
+  prompt: Reply briefly.
+";
+    #[test]
+    fn chat_settings_load_and_round_trip_exactly() {
+        let t = Team::load(CHAT).unwrap();
+        let c = t.chat.as_ref().unwrap();
+        assert_eq!(c.languages, ["en-IN", "hi-IN"]);
+        assert!(c.voice.input && c.voice.output);
+        assert_eq!(c.voice.speaker.as_deref(), Some("anushka"));
+        assert_eq!(t.to_yaml(), CHAT);
+    }
+    #[test]
+    fn a_team_without_chat_settings_is_unchanged() {
+        let t = Team::load(SAMPLE).unwrap();
+        assert!(t.chat.is_none());
+        assert!(!t.to_yaml().contains("chat"));
+    }
+    #[test]
+    fn an_empty_chat_block_round_trips() {
+        let mut t = Team::load(SAMPLE).unwrap();
+        t.chat = Some(Chat::default());
+        let again = Team::load(&t.to_yaml()).unwrap();
+        assert_eq!(again.chat, Some(Chat::default()));
+    }
+    #[test]
+    fn bad_chat_settings_are_refused() {
+        let m = messages(&CHAT.replace("- hi-IN", "- fr-FR"));
+        assert!(m.iter().any(|m| m.contains("'fr-FR' isn't supported")), "{m:?}");
+        let m = messages(&CHAT.replace("- hi-IN", "- en-IN"));
+        assert!(m.iter().any(|m| m.contains("listed twice")), "{m:?}");
+        let m = messages(&CHAT.replace("anushka", "Anu Shka"));
+        assert!(m.iter().any(|m| m.contains("speaker")), "{m:?}");
+        let m = messages(&CHAT.replace("output: true", "output: false"));
+        assert!(m.iter().any(|m| m.contains("voice output is off")), "{m:?}");
+        assert!(Team::load(&CHAT.replace("output: true", "output: true\n    pitch: 1")).is_err(), "unknown keys are refused");
+    }
     #[test]
     fn broken_teams_say_why_and_where() {
         let two = SAMPLE.replace("kind: sub_orchestrator", "kind: orchestrator");
@@ -458,6 +563,7 @@ agents:
             version: 1,
             name: "x".into(),
             description: None,
+            chat: None,
             agents: vec![
                 agent("lead", Kind::Orchestrator, &[]),
                 agent("a", Kind::SubOrchestrator, &["b"]),
@@ -542,6 +648,7 @@ agents:
             version: 1,
             name: "x".into(),
             description: None,
+            chat: None,
             agents: vec![agent("lead", Kind::Orchestrator, &["a"]), agent("a", Kind::Agent, &["desk"]), agent("desk", Kind::SubOrchestrator, &["b"]), agent("b", Kind::Agent, &[])],
         };
         assert!(t.validate().is_empty(), "{:?}", t.validate());
